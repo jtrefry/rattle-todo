@@ -1,0 +1,139 @@
+// Copyright 2026
+// SPDX-License-Identifier: Apache-2.0
+
+//! Load and save the todo list.
+//!
+//! The default store is `$HOME/.rattle-todo`. Set `TODO_FILE` to use another path.
+//! Each line is `done|priority|title`, where `done` is `0` or `1`.
+//!
+//! A command loads the whole file, changes the list, and writes it back.
+//! Two overlapping commands can still race; this CLI assumes one user at a time.
+
+use std::env;
+use std::fs;
+use std::io::{self, Error, ErrorKind};
+
+use crate::list::{normalize_title, List};
+use crate::priority::Priority;
+use crate::task::Task;
+
+/// Where this process reads and writes the list.
+pub fn path() -> String {
+    match env::var("TODO_FILE") {
+        Ok(path) if !path.is_empty() => path,
+        _ => match env::var("HOME") {
+            Ok(home) if !home.is_empty() => format!("{home}/.rattle-todo"),
+            _ => ".rattle-todo".to_string(),
+        },
+    }
+}
+
+/// Read the store. A missing file is an empty list, not an error.
+pub fn load() -> io::Result<List> {
+    match fs::read_to_string(path()) {
+        Ok(text) => parse(&text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(List::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Write the list by creating a sibling temp file and renaming it into place.
+///
+/// Rename is atomic on Linux, so a crash leaves either the old file or the new
+/// one. If the rename fails, the temp file is removed so the next save can retry.
+pub fn save(list: &List) -> io::Result<()> {
+    let destination = path();
+    let temporary = format!("{destination}.tmp");
+    fs::write(&temporary, encode(list))?;
+    match fs::rename(&temporary, &destination) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = fs::remove_file(&temporary);
+            Err(error)
+        }
+    }
+}
+
+/// Parse store text. Used by [`load`] and by the unit tests.
+fn parse(text: &str) -> io::Result<List> {
+    let mut list = List::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let task = parse_line(line, index + 1)?;
+        list.push_loaded(task)
+            .map_err(|why| corrupt(index + 1, why))?;
+    }
+    list.sort();
+    Ok(list)
+}
+
+/// Turn the list into store text, one task per line.
+fn encode(list: &List) -> String {
+    let mut text = String::new();
+    for task in list.tasks() {
+        let done = if task.done { "1" } else { "0" };
+        text.push_str(done);
+        text.push('|');
+        text.push_str(task.priority.as_str());
+        text.push('|');
+        text.push_str(&task.title);
+        text.push('\n');
+    }
+    text
+}
+
+fn parse_line(line: &str, number: usize) -> io::Result<Task> {
+    // `splitn(3, '|')` keeps any extra `|` in the title so we can reject it.
+    let mut parts = line.splitn(3, '|');
+    let done = match parts.next() {
+        Some("0") => false,
+        Some("1") => true,
+        _ => return Err(corrupt(number, "expected 0 or 1 for the done flag")),
+    };
+    let priority = parts
+        .next()
+        .and_then(Priority::parse)
+        .ok_or_else(|| corrupt(number, "expected low, normal, or urgent"))?;
+    let raw_title = parts
+        .next()
+        .ok_or_else(|| corrupt(number, "missing task title"))?;
+    let title = normalize_title(raw_title).map_err(|why| corrupt(number, why))?;
+    Ok(Task {
+        title,
+        priority,
+        done,
+    })
+}
+
+fn corrupt(number: usize, why: &str) -> Error {
+    Error::new(
+        ErrorKind::InvalidData,
+        format!("invalid todo store at line {number}: {why}"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_preserves_tasks() {
+        let mut list = List::new();
+        list.add("renew passport".into(), Priority::Urgent).unwrap();
+        list.add("buy flour".into(), Priority::Normal).unwrap();
+        list.finish(0).unwrap();
+
+        let parsed = parse(&encode(&list)).unwrap();
+        assert_eq!(parsed, list);
+    }
+
+    #[test]
+    fn parse_rejects_corrupt_lines() {
+        assert!(parse("2|normal|buy flour\n").is_err());
+        assert!(parse("0|soon|buy flour\n").is_err());
+        assert!(parse("0|normal|\n").is_err());
+        assert!(parse("0|normal|buy flour\n0|low|buy flour\n").is_err());
+    }
+}

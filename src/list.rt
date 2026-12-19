@@ -1,0 +1,222 @@
+// Copyright 2026
+// SPDX-License-Identifier: Apache-2.0
+
+//! In-memory todo list and the operations that change it.
+//!
+//! Disk IO lives in [`crate::store`]. This module only owns the `Vec<Task>`
+//! and the rules for titles, duplicates, and sort order.
+
+use crate::priority::Priority;
+use crate::task::Task;
+
+/// The whole todo list, kept in memory while a command runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct List {
+    tasks: Vec<Task>,
+}
+
+impl List {
+    /// An empty list. A missing store file becomes this.
+    pub fn new() -> Self {
+        Self { tasks: Vec::new() }
+    }
+
+    /// Borrow the tasks in display order.
+    pub fn tasks(&self) -> &[Task] {
+        &self.tasks
+    }
+
+    /// `true` when there is nothing to print except `no tasks`.
+    pub fn is_empty(&self) -> bool {
+        self.tasks.is_empty()
+    }
+
+    /// How many tasks are not finished.
+    pub fn open_count(&self) -> usize {
+        self.tasks.iter().filter(|task| !task.done).count()
+    }
+
+    /// Add a task, then sort so the printed indexes stay stable for this command.
+    pub fn add(&mut self, title: String, priority: Priority) -> Result<(), &'static str> {
+        let title = normalize_title(&title)?;
+        if self.contains_title(&title) {
+            return Err("that task already exists");
+        }
+        self.tasks.push(Task::new(title, priority));
+        self.sort();
+        Ok(())
+    }
+
+    /// Mark the task at `index` done. Indexes are the numbers from [`List::print`].
+    pub fn finish(&mut self, index: usize) -> Result<(), &'static str> {
+        self.task_mut(index)?.done = true;
+        Ok(())
+    }
+
+    /// Replace a title. The index is checked first so a bad index is not
+    /// reported as a duplicate title.
+    pub fn rename(&mut self, index: usize, title: String) -> Result<(), &'static str> {
+        if index >= self.tasks.len() {
+            return Err("no such task");
+        }
+        let title = normalize_title(&title)?;
+        if self
+            .tasks
+            .iter()
+            .enumerate()
+            .any(|(current, task)| current != index && task.title == title)
+        {
+            return Err("that task already exists");
+        }
+        self.tasks[index].title = title;
+        self.sort();
+        Ok(())
+    }
+
+    /// Delete the task at `index` and return it.
+    pub fn remove(&mut self, index: usize) -> Result<Task, &'static str> {
+        if index >= self.tasks.len() {
+            return Err("no such task");
+        }
+        Ok(self.tasks.remove(index))
+    }
+
+    /// Drop every finished task.
+    pub fn clear_done(&mut self) {
+        self.tasks.retain(|task| !task.done);
+    }
+
+    /// Append a task that was already validated while reading the store.
+    pub(crate) fn push_loaded(&mut self, task: Task) -> Result<(), &'static str> {
+        if self.contains_title(&task.title) {
+            return Err("that task already exists");
+        }
+        self.tasks.push(task);
+        Ok(())
+    }
+
+    /// Urgent first, then alphabetical by title.
+    pub fn sort(&mut self) {
+        self.tasks.sort_by(|left, right| {
+            right
+                .priority
+                .cmp(&left.priority)
+                .then_with(|| left.title.cmp(&right.title))
+        });
+    }
+
+    /// Print the list the way every successful command does.
+    ///
+    /// Indexes are positions in this sorted vector. They change after add,
+    /// rename, remove, or clear, so the next command has to read the list again.
+    pub fn print(&self) {
+        if self.is_empty() {
+            println!("no tasks");
+            return;
+        }
+        for (index, task) in self.tasks.iter().enumerate() {
+            let mark = if task.done { "x" } else { " " };
+            println!(
+                "{index}. [{mark}] {} ({})",
+                task.title,
+                task.priority.as_str()
+            );
+        }
+        println!("{} of {} still open", self.open_count(), self.tasks.len());
+    }
+
+    fn contains_title(&self, title: &str) -> bool {
+        self.tasks.iter().any(|task| task.title == title)
+    }
+
+    fn task_mut(&mut self, index: usize) -> Result<&mut Task, &'static str> {
+        // `get_mut` returns `None` for a bad index instead of panicking.
+        // In the Rust dialect a raw `self.tasks[index]` would panic instead.
+        self.tasks.get_mut(index).ok_or("no such task")
+    }
+}
+
+/// Trim a title and reject values the store format cannot hold.
+///
+/// The store uses `|` as a field separator and one task per line, so those
+/// characters cannot appear in a title.
+pub fn normalize_title(title: &str) -> Result<String, &'static str> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("task title is empty");
+    }
+    if title.contains('|') || title.contains('\n') || title.contains('\r') {
+        return Err("task title cannot contain a pipe or a line break");
+    }
+    Ok(title.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_sorts_by_priority_then_title() {
+        let mut list = List::new();
+        list.add("water the ferns".into(), Priority::Low).unwrap();
+        list.add("buy flour".into(), Priority::Normal).unwrap();
+        list.add("renew passport".into(), Priority::Urgent).unwrap();
+
+        let titles: Vec<&str> = list.tasks().iter().map(|task| task.title.as_str()).collect();
+        assert_eq!(titles, ["renew passport", "buy flour", "water the ferns"]);
+    }
+
+    #[test]
+    fn add_rejects_duplicates_and_bad_titles() {
+        let mut list = List::new();
+        list.add("buy flour".into(), Priority::Normal).unwrap();
+        assert_eq!(
+            list.add("buy flour".into(), Priority::Low),
+            Err("that task already exists")
+        );
+        assert_eq!(
+            list.add("bad|title".into(), Priority::Normal),
+            Err("task title cannot contain a pipe or a line break")
+        );
+        assert_eq!(
+            list.add("   ".into(), Priority::Normal),
+            Err("task title is empty")
+        );
+    }
+
+    #[test]
+    fn add_trims_titles() {
+        let mut list = List::new();
+        list.add("  buy flour  ".into(), Priority::Normal).unwrap();
+        assert_eq!(list.tasks()[0].title, "buy flour");
+    }
+
+    #[test]
+    fn rename_reports_a_bad_index_before_a_duplicate_title() {
+        let mut list = List::new();
+        list.add("buy flour".into(), Priority::Normal).unwrap();
+        assert_eq!(list.rename(3, "buy flour".into()), Err("no such task"));
+    }
+
+    #[test]
+    fn finish_rename_remove_and_clear() {
+        let mut list = List::new();
+        list.add("buy flour".into(), Priority::Normal).unwrap();
+        list.add("call mom".into(), Priority::Urgent).unwrap();
+
+        list.finish(0).unwrap();
+        assert!(list.tasks()[0].done);
+        assert_eq!(list.open_count(), 1);
+
+        list.rename(1, "buy rye flour".into()).unwrap();
+        assert_eq!(list.tasks()[1].title, "buy rye flour");
+
+        let removed = list.remove(0).unwrap();
+        assert_eq!(removed.title, "call mom");
+        assert_eq!(list.tasks().len(), 1);
+
+        list.finish(0).unwrap();
+        list.clear_done();
+        assert!(list.is_empty());
+    }
+}

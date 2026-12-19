@@ -1,0 +1,28 @@
+# Copyright 2026
+# SPDX-License-Identifier: Apache-2.0
+
+# Rattle crates are Bazel targets. `rattle_binary` builds `src/main.rt` and,
+# by default, proves the crate. The first proved build also checks the
+# standard library, which takes several minutes.
+
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+rattle_binary(
+    name = "todo",
+    deps = ["@rattle//library/std"],
+)
+
+# Builds `todo.tests` and runs every `#[test]` function.
+rattle_test(
+    name = "todo_test",
+    size = "small",
+    crate = ":todo",
+)
+
+# Same program with proofs skipped. Faster to iterate, and Rattle makes no
+# guarantees for the result.
+rattle_binary(
+    name = "todo_unproved",
+    proved = False,
+    deps = ["@rattle//library/std"],
+)

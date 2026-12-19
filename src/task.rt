@@ -1,0 +1,33 @@
+// Copyright 2026
+// SPDX-License-Identifier: Apache-2.0
+
+//! One todo item.
+//!
+//! A `Task` owns its title. Rattle, like Rust, lets only one owner change a
+//! value at a time, so list operations take `&mut self` when they edit a task.
+
+use crate::priority::Priority;
+
+/// A single entry in the todo list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Task {
+    /// What the user typed, after trimming and validation.
+    pub title: String,
+    /// Sort key and the label printed after the title.
+    pub priority: Priority,
+    /// `true` after `todo finish`. Finished tasks stay until `todo clear`.
+    pub done: bool,
+}
+
+impl Task {
+    /// Create an unfinished task.
+    ///
+    /// Callers must already have accepted `title` with [`crate::list::normalize_title`].
+    pub fn new(title: String, priority: Priority) -> Self {
+        Self {
+            title,
+            priority,
+            done: false,
+        }
+    }
+}

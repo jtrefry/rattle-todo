@@ -1,0 +1,165 @@
+// Copyright 2026
+// SPDX-License-Identifier: Apache-2.0
+
+//! A small command-line todo list written in Rattle.
+//!
+//! This crate uses Rattle's Rust dialect. `#![dialect(Rust)]` on this root
+//! module also applies to the submodules below, unless one of them opts out.
+//! In that dialect, a bad index or integer overflow panics, as in ordinary
+//! Rust. A proved build still checks memory safety. It does not prove that
+//! the commands do the right thing; the tests do that.
+//!
+//! `mod store;` already brings the name `store` into scope, so this file
+//! calls `store::load()` without a second `use crate::store`.
+
+#![dialect(Rust)]
+
+mod list;
+mod priority;
+mod store;
+mod task;
+
+use std::env;
+use std::io;
+use std::process::ExitCode;
+
+use crate::list::List;
+use crate::priority::Priority;
+
+/// Printed for `todo help` and for usage errors.
+const USAGE: &str = "\
+usage:
+  todo                 list tasks
+  todo list
+  todo add [low|normal|urgent] TITLE...
+  todo finish INDEX
+  todo rename INDEX TITLE...
+  todo rm INDEX
+  todo clear           remove finished tasks
+  todo help
+";
+
+/// Entry point.
+///
+/// Returning `ExitCode` lets the shell see success, a command error, or a
+/// usage error. IO failures, such as a corrupt store, become status 1.
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Parse argv and run one command. No extra argument means `list`.
+fn run() -> io::Result<ExitCode> {
+    let args: Vec<String> = env::args().collect();
+    let command = args.get(1).map(String::as_str).unwrap_or("list");
+
+    match command {
+        "help" | "-h" | "--help" => {
+            print!("{USAGE}");
+            Ok(ExitCode::SUCCESS)
+        }
+        "list" => {
+            store::load()?.print();
+            Ok(ExitCode::SUCCESS)
+        }
+        "add" => add(&args),
+        "finish" | "done" => finish(&args),
+        "rename" => rename(&args),
+        "rm" | "remove" | "delete" => remove(&args),
+        "clear" => clear(),
+        _ => usage_error(),
+    }
+}
+
+/// `todo add [low|normal|urgent] TITLE...`
+///
+/// If the first word after `add` is a priority name, it is consumed as the
+/// priority. Otherwise the whole remainder is the title and the priority is
+/// normal. A task whose title is exactly `urgent` therefore needs
+/// `todo add normal urgent`.
+fn add(args: &[String]) -> io::Result<ExitCode> {
+    if args.len() < 3 {
+        return usage_error();
+    }
+    let (priority, title) = if let Some(priority) = Priority::parse(&args[2]) {
+        (priority, join_from(args, 3))
+    } else {
+        (Priority::Normal, join_from(args, 2))
+    };
+    apply(|list| list.add(title, priority))
+}
+
+fn finish(args: &[String]) -> io::Result<ExitCode> {
+    match parse_index(args) {
+        Some(index) => apply(|list| list.finish(index)),
+        None => usage_error(),
+    }
+}
+
+fn rename(args: &[String]) -> io::Result<ExitCode> {
+    match parse_index(args) {
+        Some(index) if args.len() >= 4 => {
+            let title = join_from(args, 3);
+            apply(|list| list.rename(index, title))
+        }
+        _ => usage_error(),
+    }
+}
+
+fn remove(args: &[String]) -> io::Result<ExitCode> {
+    match parse_index(args) {
+        Some(index) => apply(|list| list.remove(index).map(|_| ())),
+        None => usage_error(),
+    }
+}
+
+fn clear() -> io::Result<ExitCode> {
+    apply(|list| {
+        list.clear_done();
+        Ok(())
+    })
+}
+
+/// Load the store, apply one change, save, and print.
+///
+/// `change` is a closure so each command can reuse this load/save path.
+/// A rule error, such as a missing index, exits 1 and leaves the file alone.
+fn apply(change: impl FnOnce(&mut List) -> Result<(), &'static str>) -> io::Result<ExitCode> {
+    let mut list = store::load()?;
+    match change(&mut list) {
+        Ok(()) => {
+            store::save(&list)?;
+            list.print();
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(why) => {
+            eprintln!("error: {why}");
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
+/// Read `INDEX` from argv. A missing or non-numeric value is a usage error.
+fn parse_index(args: &[String]) -> Option<usize> {
+    args.get(2).and_then(|value| value.parse::<usize>().ok())
+}
+
+/// Join argv words from `start` into one title.
+fn join_from(args: &[String], start: usize) -> String {
+    if start >= args.len() {
+        String::new()
+    } else {
+        args[start..].join(" ")
+    }
+}
+
+/// Usage errors go to stderr and exit 2, which shells treat as misuse.
+fn usage_error() -> io::Result<ExitCode> {
+    eprint!("{USAGE}");
+    Ok(ExitCode::from(2))
+}

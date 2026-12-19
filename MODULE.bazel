@@ -1,0 +1,12 @@
+# Copyright 2026
+# SPDX-License-Identifier: Apache-2.0
+
+# This app is its own Bazel module. It does not live inside the Rattle tree.
+# Point `path` at the `rattle/rattle` folder of a local anthropics/rattle clone.
+
+bazel_dep(name = "rattle")
+
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)

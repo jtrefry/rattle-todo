@@ -1,0 +1,43 @@
+// Copyright 2026
+// SPDX-License-Identifier: Apache-2.0
+
+//! Task priority.
+//!
+//! The store writes these as the lowercase names `low`, `normal`, and `urgent`.
+//! Declaration order is the sort order: `Low < Normal < Urgent`. The list then
+//! prints urgent tasks first by comparing priorities in reverse.
+
+/// How soon a task should be done.
+///
+/// `Ord` follows the order of the variants below. Adding a variant in the
+/// middle would change both sorting and the derived comparisons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    Low,
+    Normal,
+    Urgent,
+}
+
+impl Priority {
+    /// Parse a store field or a command-line word.
+    ///
+    /// Returns `None` when `text` is not one of the three names. The caller
+    /// decides whether that is a usage choice or a corrupt file.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "low" => Some(Self::Low),
+            "normal" => Some(Self::Normal),
+            "urgent" => Some(Self::Urgent),
+            _ => None,
+        }
+    }
+
+    /// The name written to the store and printed in the list.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Normal => "normal",
+            Self::Urgent => "urgent",
+        }
+    }
+}
