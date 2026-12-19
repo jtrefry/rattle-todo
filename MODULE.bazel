@@ -1,5 +1,5 @@
-# Copyright 2026
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 James Trefry
+# SPDX-License-Identifier: MIT
 
 # This app is its own Bazel module. It does not live inside the Rattle tree.
 # Point `path` at the `rattle/rattle` folder of a local anthropics/rattle clone.

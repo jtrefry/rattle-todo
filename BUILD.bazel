@@ -1,5 +1,5 @@
-# Copyright 2026
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 James Trefry
+# SPDX-License-Identifier: MIT
 
 # Rattle crates are Bazel targets. `rattle_binary` builds `src/main.rt` and,
 # by default, proves the crate. The first proved build also checks the
