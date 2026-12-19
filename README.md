@@ -18,28 +18,26 @@ A short session on an x86-64 Linux VM: start empty, add two tasks, finish one, r
 
 Rattle is Anthropic's research-preview language. Sujay Jayakar, Ben Driscoll, and Rohan Yadav built it. Anthropic published the code on GitHub on December 17, 2026, and Jayakar announced it the next day.
 
-The language looks a lot like Rust. You can write ordinary-looking programs, add contracts when you want stronger claims, and ask the compiler to check those claims. The official pages are the place for the full story:
+The language looks a lot like Rust. You can write ordinary programs, add contracts when you want the compiler to check more, and read the official pages for the rest:
 
 - [Rattle README](https://github.com/anthropics/rattle): goals, demos, and security notes
 - [Language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md): bootstrap, RAM, and time
 - [Guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md): how to write a crate
 - [Threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md): what a proof covers
 
-This summary draws on that repository (December 17, 2026) and on Jayakar's [X posts](https://x.com/sujayakar314/status/2133978343532011879) and [Hacker News answers](https://news.ycombinator.com/item?id=50953345) from December 18-19, 2026.
+Sources: the Rattle repository (December 17, 2026), and Jayakar's [X posts](https://x.com/sujayakar314/status/2133978343532011879) and [Hacker News answers](https://news.ycombinator.com/item?id=50953345) from December 18-19, 2026.
 
-## Insights worth keeping in mind
+## Notes
 
-For the language itself, start with the links above. These notes are the ones that change how you use this sample.
-
-**Treat Rattle as a research preview.** Read the [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) before you rely on a proof. The preview is for learning and feedback.
+**Treat Rattle as a research preview.** Read the [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) before you rely on a proof.
 
 **A proved build of `todo` checks memory safety.** The crate starts with `#![dialect(Rust)]`, so a bad index or overflow panics, as in ordinary Rust. The unit tests and `scripts/smoke.sh` check that add, finish, rename, and remove do the right thing.
 
-**Proofs are about MIR, the compiler's intermediate representation.** The step from Rattle source to MIR is trusted. If you add contracts later, review those contracts. A weak contract can still prove.
+**Proofs are about MIR, the compiler's intermediate representation.** The compiler trusts its translation from Rattle source to MIR. If you add contracts later, review those contracts. A weak contract can still prove.
 
-**Use the unproved target while you edit.** `bazel build //:todo_unproved` is the fast loop. `bazel build //:todo` is the proved binary.
+**Use the unproved build while you edit.** `bazel build //:todo_unproved` is quicker. `bazel build //:todo` is the proved binary.
 
-**Build on x86-64 Linux with AVX2.** Bootstrap the compiler from source, using the RAM and time listed in the [language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md). A Linux VM is the practical path from a Mac.
+**Build on x86-64 Linux with AVX2.** Bootstrap the compiler from source, using the RAM and time listed in the [language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md). From a Mac, use a Linux VM.
 
 ## Using `todo`
 
@@ -120,7 +118,7 @@ The first proved build checks the Rattle standard library, which takes several m
 
 `MODULE.bazel` points at `../rattle/rattle`. If your Rattle checkout lives somewhere else, change that `local_path_override` path.
 
-To iterate quickly:
+For a quicker rebuild:
 
 ```sh
 bazel build //:todo_unproved
@@ -144,7 +142,7 @@ Unit tests live next to the code they cover. A proved build already checks them.
 bazel test //:todo_test
 ```
 
-An end-to-end check against a temporary store:
+To try the commands against a temporary list:
 
 ```sh
 ./scripts/smoke.sh bazel-bin/todo
@@ -165,13 +163,13 @@ BUILD.bazel        rattle_binary and rattle_test rules
 MODULE.bazel       Bazel module that depends on a local Rattle checkout
 ```
 
-Start with `src/main.rt`. The `#![dialect(Rust)]` line opts the crate into Rattle's Rust dialect. The other `.rt` files are modules: `priority`, `task`, `list`, and `store`.
+Start with `src/main.rt`. The `#![dialect(Rust)]` line turns on Rattle's Rust dialect. The other `.rt` files are modules: `priority`, `task`, `list`, and `store`.
 
-A few habits show up throughout:
+When you read the code:
 
 - A value has one owner. Functions that edit the list take `&mut List`.
 - `Result` and `?` carry errors for a missing file or a bad store line.
-- `src/main.rt` talks to argv and exit codes. The list rules stay in `src/list.rt`, and disk IO stays in `src/store.rt`.
+- `src/main.rt` handles arguments and exit codes. List rules stay in `src/list.rt`, and file IO stays in `src/store.rt`.
 - Comments in those files explain the store format, sort order, and what a proved build checks.
 
 ## License
