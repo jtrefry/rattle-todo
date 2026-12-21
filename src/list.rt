@@ -145,8 +145,13 @@ pub fn normalize_title(title: &str) -> Result<String, &'static str> {
     if title.is_empty() {
         return Err("task title is empty");
     }
-    if title.contains('|') || title.contains('\n') || title.contains('\r') {
-        return Err("task title cannot contain a pipe or a line break");
+    if title.contains('|') {
+        return Err("task title cannot contain a pipe");
+    }
+    // Control characters include line breaks and terminal escape codes, which
+    // could rewrite the screen when the list prints.
+    if title.chars().any(char::is_control) {
+        return Err("task title cannot contain control characters");
     }
     Ok(title.to_string())
 }
@@ -176,7 +181,15 @@ mod tests {
         );
         assert_eq!(
             list.add("bad|title".into(), Priority::Normal),
-            Err("task title cannot contain a pipe or a line break")
+            Err("task title cannot contain a pipe")
+        );
+        assert_eq!(
+            list.add("red\u{1b}[2Jtext".into(), Priority::Normal),
+            Err("task title cannot contain control characters")
+        );
+        assert_eq!(
+            list.add("two\nlines".into(), Priority::Normal),
+            Err("task title cannot contain control characters")
         );
         assert_eq!(
             list.add("   ".into(), Priority::Normal),

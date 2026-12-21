@@ -10,8 +10,8 @@
 //! Two overlapping commands can still race; this CLI assumes one user at a time.
 
 use std::env;
-use std::fs;
-use std::io::{self, Error, ErrorKind};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Error, ErrorKind, Write};
 
 use crate::list::{normalize_title, List};
 use crate::priority::Priority;
@@ -43,8 +43,15 @@ pub fn load() -> io::Result<List> {
 /// one. If the rename fails, the temp file is removed so the next save can retry.
 pub fn save(list: &List) -> io::Result<()> {
     let destination = path();
-    let temporary = format!("{destination}.tmp");
-    fs::write(&temporary, encode(list))?;
+    // A per-process name, created fresh, so the write never follows a file or
+    // link someone placed at a predictable path.
+    let temporary = format!("{destination}.{}.tmp", std::process::id());
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+    if let Err(error) = file.write_all(encode(list).as_bytes()).and_then(|()| file.sync_all()) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    drop(file);
     match fs::rename(&temporary, &destination) {
         Ok(()) => Ok(()),
         Err(error) => {
