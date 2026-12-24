@@ -151,6 +151,12 @@ To try the commands against a temporary list:
 ./scripts/smoke.sh bazel-bin/todo
 ```
 
+## See Rattle in a live game
+
+[![A hiker on a forest path at a coiled golden rattlesnake, with a red ring that shows how far it can bite.](https://raw.githubusercontent.com/jtrefry/rattle-trail/main/docs/images/trail.jpg)](https://rattletrail.com)
+
+`todo` is a small program. For a large one, **[play Rattle Trail now](https://rattletrail.com)**, free in your browser: a multiplayer 3D game with its servers in Rattle. The [game's code](https://github.com/jtrefry/rattle-trail) is open too.
+
 ## Rattle, in brief
 
 Rattle is Anthropic's research-preview language. Sujay Jayakar, Ben Driscoll, and Rohan Yadav built it. Anthropic published the code on GitHub on December 17, 2026, and Jayakar announced it the next day.
