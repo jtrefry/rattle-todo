@@ -1,43 +1,30 @@
-# rattle-todo
-
-A small command-line todo list written in [Rattle](https://github.com/anthropics/rattle). Keep a personal list of tasks, mark them done, and pick up where you left off.
-
-This repo is a complete first Rattle app: modules, a file store, unit tests, and a Bazel build that lives next to a local Rattle checkout. Use it after you have a working compiler.
-
-## Demo
-
-A short session on an x86-64 Linux VM: start empty, add two tasks, finish one, remove the other, then clear the finished task.
-
 <p align="center">
-  <img src="assets/demo.gif" alt="Terminal demo of the todo CLI: add, list, finish, remove, and clear" width="420">
+  <img src="docs/brand/banner.jpg" width="100%" alt="rattle-todo: A complete first Rattle app. Small enough to read in one sitting. The picture is of Golden Hour, a red rattlesnake among golden trees.">
 </p>
 
-[Watch the MP4](assets/demo.mp4)
+<h1 align="center">rattle-todo</h1>
 
-## Rattle, in brief
+<p align="center">
+  <b>A command-line todo list in <a href="https://github.com/anthropics/rattle">Rattle</a>, small enough to read in one sitting.</b>
+</p>
 
-Rattle is Anthropic's research-preview language. Sujay Jayakar, Ben Driscoll, and Rohan Yadav built it. Anthropic published the code on GitHub on December 17, 2026, and Jayakar announced it the next day.
+<p align="center">
+  <img src="https://img.shields.io/badge/memory_safe-proved-12a071" alt="Memory safe: proved">
+  <img src="https://img.shields.io/badge/status-research_preview-orange" alt="Status: research preview">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
 
-The language looks a lot like Rust. You can write ordinary programs, add contracts when you want the compiler to check more, and read the official pages for the rest:
+<p align="center">
+  <a href="#using-todo">Use it</a> · <a href="#read-the-code">Read the code</a> · <a href="#build">Build it</a> · <a href="#rattle-in-brief">What is Rattle?</a>
+</p>
 
-- [Rattle README](https://github.com/anthropics/rattle): goals, demos, and security notes
-- [Language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md): bootstrap, RAM, and time
-- [Guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md): how to write a crate
-- [Threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md): what a proof covers
+If you know a little Rust and want to see what a whole Rattle program looks like, start here. It has modules, a file store that survives a crash, unit tests, and a Bazel build, in about 600 lines and five files. It uses nothing but the standard library.
 
-Sources: the Rattle repository (December 17, 2026), and Jayakar's [X posts](https://x.com/sujayakar314/status/2133978343532011879) and [Hacker News answers](https://news.ycombinator.com/item?id=50953345) from December 18-19, 2026.
+<p align="center">
+  <img src="assets/demo.gif" alt="Terminal demo of the todo app: add two tasks, finish one, remove the other, and clear the finished one" width="420">
+</p>
 
-## Notes
-
-**Treat Rattle as a research preview.** Read the [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) before you rely on a proof.
-
-**A proved build of `todo` checks memory safety.** The crate starts with `#![dialect(Rust)]`, so a bad index or overflow panics, as in ordinary Rust. The unit tests and `scripts/smoke.sh` check that add, finish, rename, and remove do the right thing.
-
-**Proofs are about MIR, the compiler's intermediate representation.** The compiler trusts its translation from Rattle source to MIR. If you add contracts later, review those contracts. A weak contract can still prove.
-
-**Use the unproved build while you edit.** `bazel build //:todo_unproved` is quicker. `bazel build //:todo` is the proved binary.
-
-**Build on x86-64 Linux with AVX2.** Bootstrap the compiler from source, using the RAM and time listed in the [language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md). From a Mac, use a Linux VM.
+**Building something bigger?** [Rattle Web](https://github.com/jtrefry/rattle-web) is for websites and web apps, and [Rattle Tiny API](https://github.com/jtrefry/rattle-tiny-api) is for JSON APIs. They are frameworks for building with AI, where the compiler checks the work.
 
 ## Using `todo`
 
@@ -91,6 +78,22 @@ Each line is `done|priority|title`, where `done` is `0` or `1`:
 ```
 
 Keep `|` and line breaks out of titles. Saves write a temporary file and then rename it over the store, so a crash during write leaves the previous list in place. A missing store counts as an empty list. A corrupt line is an error.
+
+## Read the code
+
+Start with `src/main.rt`. The `#![dialect(Rust)]` line turns on Rattle's Rust dialect.
+
+| File | What it holds |
+|---|---|
+| `src/main.rt` | The command line: arguments and exit codes |
+| `src/list.rt` | The list, and what may change it |
+| `src/task.rt`, `src/priority.rt` | One task, and `low`, `normal`, or `urgent` |
+| `src/store.rt` | Loading, checking, and safe saving |
+| `scripts/smoke.sh` | A test of the whole program |
+
+- A value has one owner. Functions that edit the list take `&mut List`.
+- `Result` and `?` carry errors for a missing file or a bad line in the store.
+- Comments in the files explain the store's format, the sort order, and what a proved build checks.
 
 ## Build
 
@@ -148,30 +151,33 @@ To try the commands against a temporary list:
 ./scripts/smoke.sh bazel-bin/todo
 ```
 
-## Layout
+## Rattle, in brief
 
-```text
-src/main.rt        command-line interface
-src/list.rt        in-memory list and mutations
-src/task.rt        one task
-src/priority.rt    low, normal, urgent
-src/store.rt       load, parse, and atomic save
-scripts/smoke.sh   CLI smoke test
-assets/demo.mp4    screen recording of a todo session
-assets/demo.gif    the same recording, for the README
-BUILD.bazel        rattle_binary and rattle_test rules
-MODULE.bazel       Bazel module that depends on a local Rattle checkout
-```
+Rattle is Anthropic's research-preview language. Sujay Jayakar, Ben Driscoll, and Rohan Yadav built it. Anthropic published the code on GitHub on December 17, 2026, and Jayakar announced it the next day.
 
-Start with `src/main.rt`. The `#![dialect(Rust)]` line turns on Rattle's Rust dialect. The other `.rt` files are modules: `priority`, `task`, `list`, and `store`.
+The language looks a lot like Rust. You can write ordinary programs, add contracts when you want the compiler to check more, and read the official pages for the rest:
 
-When you read the code:
+- [Rattle README](https://github.com/anthropics/rattle): goals, demos, and security notes
+- [Language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md): bootstrap, RAM, and time
+- [Guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md): how to write a crate
+- [Threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md): what a proof covers
 
-- A value has one owner. Functions that edit the list take `&mut List`.
-- `Result` and `?` carry errors for a missing file or a bad store line.
-- `src/main.rt` handles arguments and exit codes. List rules stay in `src/list.rt`, and file IO stays in `src/store.rt`.
-- Comments in those files explain the store format, sort order, and what a proved build checks.
+Sources: the Rattle repository (December 17, 2026), and Jayakar's [X posts](https://x.com/sujayakar314/status/2133978343532011879) and [Hacker News answers](https://news.ycombinator.com/item?id=50953345) from December 18-19, 2026.
+
+## Notes
+
+**Treat Rattle as a research preview.** Read the [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) before you rely on a proof.
+
+**A proved build of `todo` checks memory safety.** The crate starts with `#![dialect(Rust)]`, so a bad index or overflow panics, as in ordinary Rust. The unit tests and `scripts/smoke.sh` check that add, finish, rename, and remove do the right thing.
+
+**Proofs are about MIR, the compiler's intermediate representation.** The compiler trusts its translation from Rattle source to MIR. If you add contracts later, review those contracts. A weak contract can still prove.
+
+**Use the unproved build while you edit.** `bazel build //:todo_unproved` is quicker. `bazel build //:todo` is the proved binary.
+
+**Build on x86-64 Linux with AVX2.** Bootstrap the compiler from source, using the RAM and time listed in the [language README](https://github.com/anthropics/rattle/blob/main/rattle/README.md). From a Mac, use a Linux VM.
+
+The snake at the top is Golden Hour, one of the rare ones to be found in [Rattle Trail](https://github.com/jtrefry/rattle-trail), a multiplayer 3D game with its servers in Rattle.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT License. See [LICENSE](LICENSE). An independent project, not affiliated with Anthropic.
