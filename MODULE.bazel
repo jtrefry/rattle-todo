@@ -1,4 +1,3 @@
-# Copyright 2026 James Trefry
 # SPDX-License-Identifier: MIT
 
 # This app is its own Bazel module. It does not live inside the Rattle tree.
