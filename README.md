@@ -24,7 +24,7 @@ If you know a little Rust and want to see what a whole Rattle program looks like
   <img src="assets/demo.gif" alt="Terminal demo of the todo app: add two tasks, finish one, remove the other, and clear the finished one" width="420">
 </p>
 
-**Building something bigger?** [Rattle Web](https://github.com/jtrefry/rattle-web) is for websites and web apps, and [Rattle Tiny API](https://github.com/jtrefry/rattle-tiny-api) is for JSON APIs. They are frameworks for building with AI, where the compiler checks the work. [rattle-framework](https://github.com/jtrefry/rattle-framework) shows how the whole family fits together.
+**Building something bigger?** [Rattle Web](https://github.com/jtrefry/rattle-web) is for websites and web apps, and [Rattle Tiny API](https://github.com/jtrefry/rattle-tiny-api) is for JSON APIs. They are frameworks for building with AI, where the compiler checks the work.
 
 ## Using `todo`
 
